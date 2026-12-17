@@ -1,9 +1,9 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Messaging;
+namespace MessagingSpike;
 
-/// <summary>A participant that sends and receives messages. The key form is "kind:name".</summary>
+// A participant that sends and receives messages. JSON and routes use the key, "kind:name"
 [JsonConverter(typeof(ActorIdJsonConverter))]
 public abstract record ActorId(string Kind, string Name)
 {
@@ -31,7 +31,6 @@ public sealed record AgentId(string Name) : ActorId("agent", Name);
 
 public sealed record ScriptId(string Name) : ActorId("script", Name);
 
-/// <summary>Stores an actor id as its key, so documents keep one plain string.</summary>
 public sealed class ActorIdJsonConverter : JsonConverter<ActorId>
 {
     public override ActorId Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options) =>

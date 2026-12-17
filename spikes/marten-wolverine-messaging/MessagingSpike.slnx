@@ -1,9 +1,4 @@
 <Solution>
-  <Folder Name="/src/">
-    <Project Path="src/Messaging.Demo/Messaging.Demo.csproj" />
-    <Project Path="src/Messaging/Messaging.csproj" />
-  </Folder>
-  <Folder Name="/tests/">
-    <Project Path="tests/Messaging.Tests/Messaging.Tests.csproj" />
-  </Folder>
+  <Project Path="MessagingSpike.Tests/MessagingSpike.Tests.csproj" />
+  <Project Path="MessagingSpike/MessagingSpike.csproj" />
 </Solution>
