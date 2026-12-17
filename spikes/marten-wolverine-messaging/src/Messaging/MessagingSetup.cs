@@ -1,5 +1,3 @@
-using JasperFx.CodeGeneration;
-using JasperFx.Events;
 using JasperFx.Events.Projections;
 using Marten;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,28 +18,16 @@ public static class MessagingSetup
                 opts.Connection(connectionString);
                 opts.DatabaseSchemaName = Schema;
 
-                // The envelope is native event metadata.
-                opts.Events.MetadataConfig.UserNameEnabled = true;     // From
-                opts.Events.MetadataConfig.CausationIdEnabled = true;  // Cause
-                opts.Events.RegisterTagType<Recipient>("recipient");   // To
+                opts.Events.RegisterTagType<Recipient>("recipient");
 
-                // Rich append gives each event its global position before the inline projection runs.
-                opts.Events.AppendMode = EventAppendMode.Rich;
-
-                opts.Projections.Snapshot<MessageThread>(SnapshotLifecycle.Inline);
+                opts.Projections.Snapshot<Thread>(SnapshotLifecycle.Inline);
             })
             .IntegrateWithWolverine()
             .UseLightweightSessions();
 
-        builder.Services.AddSingleton<Messenger>();
         builder.Services.AddScoped<MessageViews>();
 
-        builder.UseWolverine(opts =>
-        {
-            opts.Durability.Mode = DurabilityMode.Solo;
-            opts.CodeGeneration.TypeLoadMode = TypeLoadMode.Dynamic; // Spike: compile handlers at start, no codegen step.
-            opts.ApplicationAssembly = typeof(PostMessageHandler).Assembly;
-        });
+        builder.UseWolverine(opts => opts.ApplicationAssembly = typeof(PostMessageHandler).Assembly);
 
         return builder;
     }

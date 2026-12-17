@@ -1,6 +1,6 @@
 # Spike: messaging on Marten and Wolverine
 
-Actors send messages to each other in threads. The message body is one event, and the envelope (From, To, Cause) is native Marten event metadata. Three read views show the messages: global, one thread, and the inbox of one actor.
+Actors send messages to each other in threads. Each message is one `MessagePosted` event on the thread stream, and the event body holds the full message. Four read views show the messages, and each view uses one native Marten read.
 
 This spike is separate from the main code. It has no templates, no blocks, no validation and no scalability work.
 
@@ -8,61 +8,64 @@ This spike is separate from the main code. It has no templates, no blocks, no va
 
 ```mermaid
 flowchart LR
-    S[Messenger] -->|InvokeAsync| W[PostMessageHandler]
-    W -->|appends| E[(mt_events)]
-    E -->|inline| T[MessageThread doc]
-    E -->|query| G[Global view]
+    B[IMessageBus] -->|InvokeAsync| H[PostMessageHandler]
+    H -->|returns event| E[(mt_events)]
+    E -->|inline| T[Thread doc]
+    E -->|stream, raw query| G[Thread and global views]
     E -->|tag query| I[Inbox view]
 ```
 
-1. `Messenger` sets the Wolverine user name and causation id, then calls `InvokeAsync(PostMessage)`.
-2. Wolverine runs the aggregate handler workflow (`[WriteAggregate]`) on the thread stream.
-3. The handler appends one `MessagePosted` event, with one `Recipient` tag for each recipient.
-4. Marten writes the event, its metadata, its tags and the `MessageThread` document in one transaction.
+1. The caller makes a command with `PostMessage.New` or `PostMessage.Reply`, and sends it with `IMessageBus.InvokeAsync`.
+2. Wolverine runs the aggregate handler workflow (`[WriteAggregate]`) on the `Thread` stream.
+3. The handler returns one `MessagePosted` event with one `Recipient` tag for each receiver.
+4. Wolverine appends the event. Marten writes the event, its tags and the `Thread` document in one transaction.
 
-## Envelope map
-
-| Envelope | Marten storage | Source |
-|---|---|---|
-| Thread | stream id | `PostMessage.ThreadId` |
-| Id | event id | `PostMessage.MessageId` |
-| From | `user_name` column | Wolverine `IMessageContext.UserName` |
-| To | `mt_event_tag_recipient` rows | `PostMessage.To` |
-| Cause | `causation_id` column | `DeliveryOptions.CausationId` |
-| At, Position | `timestamp`, `seq_id` | Marten |
-
-Wolverine copies the user name and the causation id into the Marten session. The spike has no own code for this copy.
+## Message
 
 ```csharp
-context.UserName = from.Key;
-await context.InvokeAsync(command, new DeliveryOptions { CausationId = cause?.ToString() });
+public sealed record MessagePosted(Guid Id, ActorId From, IReadOnlyList<ActorId> To, string Text, Guid? ReplyTo);
 ```
+
+| Field | Storage | Use |
+|---|---|---|
+| Thread | stream id | `PostMessage.ThreadId`, Wolverine naming rule |
+| From, To, Text | event body | The message |
+| ReplyTo | event body | Id of the answered message |
+| Receivers | `mt_event_tag_recipient` | Each `To` actor, but not the sender |
+| Position, At | `seq_id`, `timestamp` | Marten |
+
+Wolverine and Marten keep their own metadata: `user_name` is the authenticated user, and `causation_id` is the parent Wolverine envelope. The spike does not put domain data in these columns.
 
 ## Actors
 
-`ActorId` is an abstract record. `UserId`, `AgentId` and `ScriptId` inherit it. The key form is `kind:name`, for example `agent:builder`. `ActorId.Parse` uses a lookup dictionary of kinds.
+`ActorId` is an abstract record. `UserId`, `AgentId` and `ScriptId` inherit it. The key form is `kind:name`, for example `agent:builder`. `ActorId.Parse` uses a lookup dictionary of kinds, and a JSON converter stores an actor as its key.
 
 ## Views
 
-| View | Method | Marten feature |
+| View | Method | Marten read |
 |---|---|---|
-| Global | `MessageViews.Global()` | `QueryEventsAsync`, all streams |
-| Thread | `MessageViews.Thread(id)` | Inline snapshot projection |
-| Inbox | `MessageViews.Inbox(actor)` | `QueryEventsAsync` with a tag filter |
+| Global | `MessageViews.Global()` | `QueryAllRawEvents` with `EventTypesAre` |
+| Thread list | `MessageViews.Threads()` | Inline snapshot `Thread` |
+| One thread | `MessageViews.Thread(id)` | `FetchStreamAsync` |
+| Inbox | `MessageViews.Inbox(actor)` | `QueryByTagsAsync` with `EventTagQuery` |
 
-The inbox excludes the messages that the actor sent. Thus an actor gets no echo of its own message, also when it is one of the recipients.
+The `Recipient` tags never include the sender. Thus the inbox tag query gives no echo of the actor's own messages, also when the sender is in `To`.
 
 Demo output (ids cut to 8 characters):
 
 ```text
 == Global view (all threads, append order)
-#1 thread b70ed108  user:matheus -> [agent:builder]  cause 08df5bd6  id 6f251531  "Please build the messaging spike."
-#2 thread defe5abb  user:matheus -> [agent:reviewer]  cause 08df5bd6  id 945ce8a3  "Please review the spike when it is ready."
-#3 thread b70ed108  agent:builder -> [user:matheus, agent:reviewer]  cause 08df5bd6  id f352c97b  "Done. Reviewer, please look."
-#4 thread b70ed108  user:matheus -> [agent:builder]  cause f352c97b  id 4d919b74  "Thanks."
+#1 thread 5e88867a  user:matheus -> [agent:builder]  id 995bcb23  reply to -  "Please build the messaging spike."
+#2 thread 8f853c7d  user:matheus -> [agent:reviewer]  id 9e4a01b3  reply to -  "Please review the spike when it is ready."
+#3 thread 5e88867a  agent:builder -> [user:matheus, agent:reviewer]  id f396d92c  reply to -  "Done. Reviewer, please look."
+#4 thread 5e88867a  user:matheus -> [agent:builder]  id f9317bbb  reply to f396d92c  "Thanks."
+
+== Threads (last active first)
+thread 5e88867a  3 messages
+thread 8f853c7d  1 messages
 
 == Inbox of user:matheus (no echo of own messages)
-#3 thread b70ed108  agent:builder -> [user:matheus, agent:reviewer]  cause 08df5bd6  id f352c97b  "Done. Reviewer, please look."
+#3 thread 5e88867a  agent:builder -> [user:matheus, agent:reviewer]  id f396d92c  reply to -  "Done. Reviewer, please look."
 ```
 
 ## Files
@@ -72,15 +75,14 @@ Demo output (ids cut to 8 characters):
 | `Actors.cs` | `ActorId` records and their JSON converter |
 | `Messages.cs` | `PostMessage`, `MessagePosted`, `Recipient` tag |
 | `PostMessageHandler.cs` | The Wolverine aggregate handler |
-| `Messenger.cs` | `Send` and `Reply` |
+| `Thread.cs` | The thread aggregate and thread list view |
 | `Message.cs` | The message read model, built from `IEvent` |
-| `MessageThread.cs` | The thread projection and stream aggregate |
-| `MessageViews.cs` | Global, thread and inbox queries |
+| `MessageViews.cs` | Global, thread list, thread and inbox reads |
 | `MessagingSetup.cs` | Marten and Wolverine configuration |
 
 ## Run it
 
-The spike uses the schema `messaging_spike` in the database of the connection string. The demo and the tests delete all events in this schema.
+The spike uses the schema `messaging_spike` in the database of the connection string. The demo and the tests delete all data in this schema.
 
 1. Start PostgreSQL in an admin PowerShell: `Start-Service postgresql-x64-18`.
 2. Set the connection string. The 1Password field name can be different:
@@ -98,13 +100,18 @@ If `MESSAGING_SPIKE_DB` is not set, the spike uses the password `postgres`.
 
 - Versions: Marten 10.1, Wolverine 7.1.1, .NET 10.
 - The first message starts the thread. The handler uses `[WriteAggregate(Required = false)]`.
-- Inline projections get the event tags. Thus the thread view has the recipients without one more query.
-- Read queries return tags only with `IncludeTags = true`.
-- The inline projection gets the global position only with `EventAppendMode.Rich`. The default quick append gives 0.
-- Wolverine 7 needs `WolverineFx.RuntimeCompilation` for runtime code generation. A console host also needs `TypeLoadMode.Dynamic`, or a `codegen write` step.
+- A Marten tag rule (`TagWith`, `TagEventsBy`) adds one value of a tag type only. A message with many receivers needs explicit `WithTag` calls. Thus the handler returns an `IEvent` with its tags, and Wolverine appends it as it is.
+- Read queries return tags only with `includeTags: true` or `EventQuery.IncludeTags`. The views do not need tags, because the body has `To`.
+- Wolverine 7 generates handler code at runtime only in the Development profile, with `WolverineFx.RuntimeCompilation`. The demo runs as Development. The tests get this mode from the test framework.
+- The tests use `InvokeMessageAndWaitAsync` (Wolverine tracking), which waits for all work that a command causes.
+
+## Non-goals
+
+- No domain data in `user_name` or `causation_id`. Reason: Wolverine owns these values.
+- No DCB boundary (`[BoundaryModel]`, `FetchForWritingByTags`, `AggregateByTagsAsync`). Reason: one message touches one thread stream only.
+- No pre-generated code (`codegen write`). Reason: a spike runs in Development only.
 
 ## Open questions
 
-- Cause of a message that is not a reply: Wolverine sets it to the id of the command envelope. Keep this, or keep a cause only for replies?
-- Inbox as a live subscription: a Marten subscription in the async daemon can push to each actor. This spike reads the inbox with a query.
-- To in the event body or only in tags: with tags only, a reader must ask for tags (`IncludeTags`).
+- Inbox as a live subscription: an async projection or a Marten subscription can push each message to its receivers. This spike reads the inbox with a query.
+- Thread id as a tag (`AsStreamIdentity`): useful if a later view groups threads across streams.

@@ -1,33 +1,36 @@
 using JasperFx.Events;
+using JasperFx.Events.Tags;
 using Marten;
+using Marten.Events;
 
 namespace Messaging;
 
-/// <summary>Read side: the global view, one thread, and the inbox of one actor.</summary>
+/// <summary>Read side. Each view uses one native Marten read.</summary>
 public sealed class MessageViews(IQuerySession session)
 {
     /// <summary>Returns all messages of all threads, in global append order.</summary>
-    public Task<IReadOnlyList<Message>> Global() => Query(new EventQuery());
-
-    /// <summary>Returns one thread, from the inline projection.</summary>
-    public Task<MessageThread?> Thread(Guid threadId) => session.LoadAsync<MessageThread>(threadId);
-
-    /// <summary>
-    /// Returns the messages tagged to the actor. It excludes the messages that the actor sent
-    /// (no self-echo), also when the sender is one of the recipients.
-    /// </summary>
-    public async Task<IReadOnlyList<Message>> Inbox(ActorId actor)
+    public async Task<IReadOnlyList<Message>> Global()
     {
-        var messages = await Query(new EventQuery { TagValues = new() { ["recipient"] = actor.Key } });
-        return messages.Where(m => m.From != actor).ToList();
+        var events = await session.Events.QueryAllRawEvents()
+            .Where(e => e.EventTypesAre(typeof(MessagePosted)))
+            .OrderBy(e => e.Sequence)
+            .ToListAsync();
+        return Messages(events);
     }
 
-    private async Task<IReadOnlyList<Message>> Query(EventQuery query)
-    {
-        query.EventTypeName = "message_posted";
-        query.PageSize = 1000;
-        query.IncludeTags = true;
-        var page = await ((IReadOnlyEventStore)session.Events).QueryEventsAsync(query);
-        return page.Events.OfType<IEvent<MessagePosted>>().Select(Message.Of).ToList();
-    }
+    /// <summary>Returns the threads, last active first, from the inline projection.</summary>
+    public Task<IReadOnlyList<Thread>> Threads() =>
+        session.Query<Thread>().OrderByDescending(t => t.LastAt).ToListAsync();
+
+    /// <summary>Returns the messages of one thread, from its stream.</summary>
+    public async Task<IReadOnlyList<Message>> Thread(Guid threadId) =>
+        Messages(await session.Events.FetchStreamAsync(threadId));
+
+    /// <summary>Returns the messages tagged to the actor. The tags never include the sender.</summary>
+    public async Task<IReadOnlyList<Message>> Inbox(ActorId actor) =>
+        Messages(await session.Events.QueryByTagsAsync(
+            new EventTagQuery().Or<MessagePosted, Recipient>(Recipient.For(actor))));
+
+    private static IReadOnlyList<Message> Messages(IEnumerable<IEvent> events) =>
+        events.OfType<IEvent<MessagePosted>>().Select(Message.Of).ToList();
 }

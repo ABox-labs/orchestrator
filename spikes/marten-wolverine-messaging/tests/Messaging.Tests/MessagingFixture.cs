@@ -31,5 +31,5 @@ public sealed class MessagingFixture
     }
 
     public static Task Clean() =>
-        Host.Services.GetRequiredService<IDocumentStore>().Advanced.Clean.DeleteAllEventDataAsync();
+        Host.Services.GetRequiredService<IDocumentStore>().Advanced.ResetAllData();
 }

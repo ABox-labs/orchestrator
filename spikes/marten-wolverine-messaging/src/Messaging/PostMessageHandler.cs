@@ -1,23 +1,20 @@
 using JasperFx.Events;
-using Marten.Events;
 using Wolverine.Marten;
 
 namespace Messaging;
 
 /// <summary>
-/// Wolverine aggregate handler workflow: Wolverine loads the thread stream, calls Handle,
-/// then saves the new event in the same transaction. The first message starts the thread,
-/// so the stream is not required to exist.
-/// From (user name) and Cause (causation id) come from the Wolverine envelope without code here.
+/// Wolverine aggregate handler workflow: Wolverine loads the thread, calls Handle,
+/// appends the returned event and commits in one transaction.
+/// The first message starts the thread, so the thread is not required to exist.
 /// </summary>
 public static class PostMessageHandler
 {
-    public static void Handle(PostMessage command, [WriteAggregate(nameof(PostMessage.ThreadId), Required = false)] IEventStream<MessageThread> thread)
+    public static IEvent Handle(PostMessage command, [WriteAggregate(Required = false)] Thread? thread)
     {
-        var posted = Event.For(new MessagePosted(command.Text));
-        posted.Id = command.MessageId;
-        foreach (var to in command.To) posted.AddTag(Recipient.For(to));
+        var posted = new MessagePosted(command.MessageId, command.From, command.To, command.Text, command.ReplyTo);
 
-        thread.AppendOne(posted);
+        // Explicit tags: a Marten tag rule adds one value of a tag type only.
+        return Event.For(posted).WithTag(Recipient.Of(posted).ToArray<object>());
     }
 }
