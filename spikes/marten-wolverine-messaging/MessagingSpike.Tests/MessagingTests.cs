@@ -6,9 +6,9 @@ namespace MessagingSpike.Tests;
 
 public class MessagingTests
 {
-    private static readonly UserId Matheus = new("matheus");
-    private static readonly AgentId Builder = new("builder");
-    private static readonly AgentId Reviewer = new("reviewer");
+    private const string Matheus = "matheus";
+    private const string Builder = "builder";
+    private const string Reviewer = "reviewer";
 
     private static IAlbaHost Host => AppFixture.Host;
 
@@ -22,7 +22,7 @@ public class MessagingTests
         var posted = PostMessageEndpoint.Post(new PostMessage(Matheus, [Matheus, Builder], "hi"), thread: null);
 
         Assert.That(((MessagePosted)posted.Data).From, Is.EqualTo(Matheus));
-        Assert.That(posted.Tags!.Select(t => t.Value), Is.EqualTo(new[] { new Recipient("agent:builder") }));
+        Assert.That(posted.Tags!.Select(t => t.Value), Is.EqualTo(new[] { new Recipient(Builder) }));
     }
 
     [Test]
@@ -38,7 +38,7 @@ public class MessagingTests
         Assert.Multiple(() =>
         {
             Assert.That(answer.From, Is.EqualTo(Builder));
-            Assert.That(answer.To, Is.EqualTo(new ActorId[] { Matheus }));
+            Assert.That(answer.To, Is.EqualTo(new[] { Matheus }));
             Assert.That(answer.ReplyTo, Is.EqualTo(question.Id));
         });
     }
@@ -68,9 +68,9 @@ public class MessagingTests
         await Post(threadId, new PostMessage(Matheus, [Matheus, Builder, Reviewer], "to all"));
         await Post(threadId, new PostMessage(Builder, [Matheus], "to matheus"));
 
-        Assert.That((await Get("/api/inbox/user:matheus")).Select(m => m.Text), Is.EqualTo(new[] { "to matheus" }));
-        Assert.That((await Get("/api/inbox/agent:builder")).Select(m => m.Text), Is.EqualTo(new[] { "to all" }));
-        Assert.That((await Get("/api/inbox/agent:reviewer")).Select(m => m.Text), Is.EqualTo(new[] { "to all" }));
+        Assert.That((await Get($"/api/inbox/{Matheus}")).Select(m => m.Text), Is.EqualTo(new[] { "to matheus" }));
+        Assert.That((await Get($"/api/inbox/{Builder}")).Select(m => m.Text), Is.EqualTo(new[] { "to all" }));
+        Assert.That((await Get($"/api/inbox/{Reviewer}")).Select(m => m.Text), Is.EqualTo(new[] { "to all" }));
     }
 
     // Posts over HTTP and waits for all the work that Wolverine starts from it

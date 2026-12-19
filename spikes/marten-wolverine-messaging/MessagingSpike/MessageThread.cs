@@ -3,9 +3,9 @@ using JasperFx.Events;
 namespace MessagingSpike;
 
 // The one event. A thread is one Marten stream of these
-public record MessagePosted(ActorId From, IReadOnlyList<ActorId> To, string Text, Guid? ReplyTo);
+public record MessagePosted(string From, string[] To, string Text, Guid? ReplyTo);
 
-// Marten tag for one receiver of a message. The value is the actor key
+// Marten tag for one receiver of a message
 public record Recipient(string Value);
 
 // The thread aggregate. Marten keeps it as an inline snapshot, so it is also the thread list

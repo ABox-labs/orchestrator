@@ -31,17 +31,17 @@ The connection string is `ConnectionStrings:postgres` in [appsettings.json](Mess
 # Post a message. The first message starts the thread: 204
 curl -X POST http://localhost:5180/api/threads/11111111-1111-1111-1111-111111111111/messages \
   -H 'content-type: application/json' \
-  -d '{"from":"user:matheus","to":["agent:builder"],"text":"Please build the spike."}'
+  -d '{"from":"matheus","to":["builder"],"text":"Please build the spike."}'
 
 # Reply: replyTo is the id of the answered message
 curl -X POST http://localhost:5180/api/threads/11111111-1111-1111-1111-111111111111/messages \
   -H 'content-type: application/json' \
-  -d '{"from":"agent:builder","to":["user:matheus"],"text":"Done.","replyTo":"<id>"}'
+  -d '{"from":"builder","to":["matheus"],"text":"Done.","replyTo":"<id>"}'
 
 curl http://localhost:5180/api/messages                 # all messages, append order
 curl http://localhost:5180/api/threads                  # thread list
 curl http://localhost:5180/api/threads/<id>/messages    # one thread
-curl http://localhost:5180/api/inbox/user:matheus       # inbox of one actor
+curl http://localhost:5180/api/inbox/matheus            # inbox of one actor
 ```
 
 ## Testing it
@@ -58,7 +58,6 @@ Run `dotnet test MessagingSpike.slnx` in this folder, with `ConnectionStrings__p
 | File | Shows |
 |---|---|
 | [Program.cs](MessagingSpike/Program.cs) | Marten, Wolverine and Wolverine.HTTP configuration |
-| [Actors.cs](MessagingSpike/Actors.cs) | `ActorId` records, key form `kind:name` |
 | [MessageThread.cs](MessagingSpike/MessageThread.cs) | The event, the tag type and the thread aggregate |
 | [PostMessage.cs](MessagingSpike/PostMessage.cs) | The command and its aggregate endpoint |
 | [GetMessages.cs](MessagingSpike/GetMessages.cs) | The four read endpoints |
@@ -68,7 +67,7 @@ Run `dotnet test MessagingSpike.slnx` in this folder, with `ConnectionStrings__p
 | Field | Storage |
 |---|---|
 | Thread | Stream id, from the route |
-| From, To, Text, ReplyTo | Event body |
+| From, To, Text, ReplyTo | Event body. Actors are plain names |
 | Receivers | `Recipient` tags: each `To` actor, not the sender |
 | Id, Position, At | Marten event id, `seq_id`, `timestamp` |
 
