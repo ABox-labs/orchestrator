@@ -7,11 +7,11 @@ using Wolverine.Http;
 namespace MessagingSpike;
 
 // A message as the views show it: the event body and its place in the store
-public record Message(Guid Id, Guid ThreadId, long Position, DateTimeOffset At, string From, string[] To, string Text, Guid? ReplyTo)
+public record Message(Guid Id, Guid ThreadId, long Position, DateTimeOffset At, MessagePosted Body)
 {
     public static IReadOnlyList<Message> Of(IEnumerable<IEvent> events) => events
         .OfType<IEvent<MessagePosted>>()
-        .Select(e => new Message(e.Id, e.StreamId, e.Sequence, e.Timestamp, e.Data.From, e.Data.To, e.Data.Text, e.Data.ReplyTo))
+        .Select(e => new Message(e.Id, e.StreamId, e.Sequence, e.Timestamp, e.Data))
         .ToList();
 }
 
@@ -39,5 +39,5 @@ public static class GetMessagesEndpoints
     [WolverineGet("/api/inbox/{actor}")]
     public static async Task<IReadOnlyList<Message>> GetInbox(string actor, IQuerySession session) =>
         Message.Of(await session.Events.QueryByTagsAsync(
-            new EventTagQuery().Or<MessagePosted, Recipient>(new Recipient(actor))));
+            EventTagQuery.For(new Recipient(actor))));
 }

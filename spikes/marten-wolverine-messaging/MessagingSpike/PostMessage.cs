@@ -1,6 +1,6 @@
 using JasperFx.Events;
 using Wolverine.Http;
-using Wolverine.Http.Marten;
+using Wolverine.Marten;
 
 namespace MessagingSpike;
 
@@ -13,7 +13,7 @@ public static class PostMessageEndpoint
     // and commits. The first message starts the thread, so the thread is not required
     [EmptyResponse]
     [WolverinePost("/api/threads/{threadId:guid}/messages")]
-    public static IEvent Post(PostMessage command, [Aggregate("threadId", Required = false)] MessageThread? thread)
+    public static IEvent Post(PostMessage command, [WriteAggregate("threadId", Required = false)] MessageThread? thread)
     {
         var (from, to, text, replyTo) = command;
 

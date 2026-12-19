@@ -8,10 +8,13 @@ public record MessagePosted(string From, string[] To, string Text, Guid? ReplyTo
 // Marten tag for one receiver of a message
 public record Recipient(string Value);
 
-// The thread aggregate. Marten keeps it as an inline snapshot, so it is also the thread list
-public record MessageThread(Guid Id, int MessageCount, DateTimeOffset LastAt)
+// The thread aggregate. Marten keeps it as an inline snapshot, so it is also the thread list.
+// Marten sets Id (the stream id) and Version (the number of messages) itself
+public class MessageThread
 {
-    public static MessageThread Create(IEvent<MessagePosted> e) => new(e.StreamId, 1, e.Timestamp);
+    public Guid Id { get; set; }
+    public int Version { get; set; }
+    public DateTimeOffset LastAt { get; set; }
 
-    public MessageThread Apply(IEvent<MessagePosted> e) => this with { MessageCount = MessageCount + 1, LastAt = e.Timestamp };
+    public void Apply(IEvent<MessagePosted> e) => LastAt = e.Timestamp;
 }

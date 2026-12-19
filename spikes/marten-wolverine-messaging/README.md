@@ -70,13 +70,16 @@ Run `dotnet test MessagingSpike.slnx` in this folder, with `ConnectionStrings__p
 | From, To, Text, ReplyTo | Event body. Actors are plain names |
 | Receivers | `Recipient` tags: each `To` actor, not the sender |
 | Id, Position, At | Marten event id, `seq_id`, `timestamp` |
+| Message count | `MessageThread.Version`, set by Marten |
 
 Wolverine and Marten keep their own metadata (`user_name`, `causation_id`). The spike does not put domain data in these columns.
 
 ## Findings
 
 - A Marten tag rule (`TagWith`, `TagEventsBy`) adds one value of a tag type only. A message with many receivers needs explicit `WithTag` calls. Thus the endpoint returns an `IEvent` with its tags.
-- `[Aggregate(Required = false)]` lets the first message start the thread. Thus one endpoint does the two jobs.
+- `[WriteAggregate(Required = false)]` lets the first message start the thread. Thus one endpoint does the two jobs.
+- `MessageThread` has no `Create` and no counter. Marten sets `Id` and `Version` (the number of messages) on the inline snapshot.
+- A GET response wraps the event body: `{ id, threadId, position, at, body }`.
 - The aggregate is `MessageThread`, not `Thread`, because `Thread` clashes with `System.Threading.Thread` in `Program.cs`.
 - The samples use xUnit. This spike uses NUnit, because the repository stack is NUnit.
 

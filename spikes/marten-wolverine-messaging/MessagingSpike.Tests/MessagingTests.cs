@@ -1,6 +1,5 @@
 using Alba;
 using Marten;
-using Wolverine.Tracking;
 
 namespace MessagingSpike.Tests;
 
@@ -37,9 +36,9 @@ public class MessagingTests
         var answer = (await Get($"/api/threads/{threadId}/messages"))[1];
         Assert.Multiple(() =>
         {
-            Assert.That(answer.From, Is.EqualTo(Builder));
-            Assert.That(answer.To, Is.EqualTo(new[] { Matheus }));
-            Assert.That(answer.ReplyTo, Is.EqualTo(question.Id));
+            Assert.That(answer.Body.From, Is.EqualTo(Builder));
+            Assert.That(answer.Body.To, Is.EqualTo(new[] { Matheus }));
+            Assert.That(answer.Body.ReplyTo, Is.EqualTo(question.Id));
         });
     }
 
@@ -56,9 +55,9 @@ public class MessagingTests
         var threads = await Host.GetAsJson<MessageThread[]>("/api/threads");
         var firstThread = await Get($"/api/threads/{first}/messages");
 
-        Assert.That(all.Select(m => (m.ThreadId, m.Text)), Is.EqualTo(new[] { (first, "one"), (second, "two"), (first, "three") }));
-        Assert.That(threads!.Select(t => (t.Id, t.MessageCount)), Is.EqualTo(new[] { (first, 2), (second, 1) }));
-        Assert.That(firstThread.Select(m => m.Text), Is.EqualTo(new[] { "one", "three" }));
+        Assert.That(all.Select(m => (m.ThreadId, m.Body.Text)), Is.EqualTo(new[] { (first, "one"), (second, "two"), (first, "three") }));
+        Assert.That(threads!.Select(t => (t.Id, t.Version)), Is.EqualTo(new[] { (first, 2), (second, 1) }));
+        Assert.That(firstThread.Select(m => m.Body.Text), Is.EqualTo(new[] { "one", "three" }));
     }
 
     [Test]
@@ -68,18 +67,17 @@ public class MessagingTests
         await Post(threadId, new PostMessage(Matheus, [Matheus, Builder, Reviewer], "to all"));
         await Post(threadId, new PostMessage(Builder, [Matheus], "to matheus"));
 
-        Assert.That((await Get($"/api/inbox/{Matheus}")).Select(m => m.Text), Is.EqualTo(new[] { "to matheus" }));
-        Assert.That((await Get($"/api/inbox/{Builder}")).Select(m => m.Text), Is.EqualTo(new[] { "to all" }));
-        Assert.That((await Get($"/api/inbox/{Reviewer}")).Select(m => m.Text), Is.EqualTo(new[] { "to all" }));
+        Assert.That((await Get($"/api/inbox/{Matheus}")).Select(m => m.Body.Text), Is.EqualTo(new[] { "to matheus" }));
+        Assert.That((await Get($"/api/inbox/{Builder}")).Select(m => m.Body.Text), Is.EqualTo(new[] { "to all" }));
+        Assert.That((await Get($"/api/inbox/{Reviewer}")).Select(m => m.Body.Text), Is.EqualTo(new[] { "to all" }));
     }
 
-    // Posts over HTTP and waits for all the work that Wolverine starts from it
-    private static Task<ITrackedSession> Post(Guid threadId, PostMessage command) =>
-        Host.ExecuteAndWaitAsync(() => Host.Scenario(x =>
+    private static Task<IScenarioResult> Post(Guid threadId, PostMessage command) =>
+        Host.Scenario(x =>
         {
             x.Post.Json(command).ToUrl($"/api/threads/{threadId}/messages");
             x.StatusCodeShouldBe(204);
-        }));
+        });
 
     private static async Task<Message[]> Get(string url) => (await Host.GetAsJson<Message[]>(url))!;
 }
