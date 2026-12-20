@@ -68,5 +68,5 @@ flowchart LR
 
 ## Next steps
 
-1. Read `handover.md` and `versions.md` in the `MgCohen/orchestrator` repository.
+1. Read `handover.md` and `versions.md` in the `abox-labs/orchestrator` repository.
 2. Write the domain model, then the use cases, then the API.
