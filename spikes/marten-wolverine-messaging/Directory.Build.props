@@ -1,0 +1,9 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <WolverineVersion>7.1.1</WolverineVersion>
+    <AlbaVersion>9.0.0</AlbaVersion>
+  </PropertyGroup>
+</Project>

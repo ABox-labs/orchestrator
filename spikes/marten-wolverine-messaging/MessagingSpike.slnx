@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="MessagingSpike.Tests/MessagingSpike.Tests.csproj" />
+  <Project Path="MessagingSpike/MessagingSpike.csproj" />
+</Solution>
